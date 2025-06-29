@@ -1,0 +1,47 @@
+version: "3.9"
+
+services:
+  zookeeper-test:
+    image: bitnami/zookeeper:3.9
+    environment:
+      - ALLOW_ANONYMOUS_LOGIN=yes
+    ports:
+      - "22181:2181"
+
+  kafka-test:
+    image: bitnami/kafka:3.6
+    depends_on:
+      - zookeeper-test
+    environment:
+      - KAFKA_BROKER_ID=1
+      - KAFKA_ZOOKEEPER_CONNECT=zookeeper-test:2181
+      - KAFKA_LISTENERS=PLAINTEXT://:9092
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka-test:9092
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - ALLOW_PLAINTEXT_LISTENER=yes
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  tests:
+    image: golang:1.24.4
+    depends_on:
+      kafka-test:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      - KAFKA_BROKERS=kafka-test:9092
+      - JWT_SECRET=devsecret
+    command: >-
+      bash -c '
+        go install gotest.tools/gotestsum@latest && \
+        echo "Running go vet…" && go vet ./... && \
+        echo "Running tests…" && \
+        gotestsum --format standard-verbose -- -count=1 -tags=integration ./...'

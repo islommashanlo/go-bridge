@@ -1,0 +1,29 @@
+#############################
+# Builder stage
+#############################
+FROM golang:1.24.4-alpine AS builder
+
+WORKDIR /src
+
+# Copy go module files first to leverage docker cache
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy the whole source
+COPY . ./
+
+# Build the statically-linked binary
+RUN CGO_ENABLED=0 go build -o /bridge .
+
+#############################
+# Runner stage
+#############################
+FROM gcr.io/distroless/base-debian11 AS runner
+
+COPY --from=builder /bridge /bridge
+
+EXPOSE 8080
+
+ENV PORT=8080
+
+ENTRYPOINT ["/bridge"] 

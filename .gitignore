@@ -1,0 +1,27 @@
+# Binaries
+/bridge
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Build output
+/bin/
+/build/
+/coverage.out
+
+# Go workspace cache
+/pkg/
+
+# Vendor
+/vendor/
+
+# IDE/editor settings
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Docker artifacts
+*.tar 
