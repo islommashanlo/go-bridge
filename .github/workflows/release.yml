@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      - name: Build and push Podman image
+        run: |
+          # Build with Podman
+          podman build -f Containerfile -t go-bridge:latest .
+          
+          # Tag for registry
+          podman tag go-bridge:latest ghcr.io/${{ github.repository }}:latest
+          podman tag go-bridge:latest ghcr.io/${{ github.repository }}:${{ github.sha }}
+          
+          # Push to registry
+          podman push ghcr.io/${{ github.repository }}:latest
+          podman push ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+      - name: Build multi-architecture image
+        run: |
+          # Create and use a new builder instance
+          podman buildx create --name mybuilder --use
+          podman buildx inspect --bootstrap
+          
+          # Build and push multi-arch image
+          podman buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --tag ghcr.io/${{ github.repository }}:latest \
+            --tag ghcr.io/${{ github.repository }}:${{ github.sha }} \
+            --file Containerfile \
+            --push \
+            . 

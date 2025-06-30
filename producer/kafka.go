@@ -2,6 +2,7 @@ package producer
 
 import (
 	"log"
+	"os"
 
 	"github.com/Shopify/sarama"
 )
@@ -13,8 +14,7 @@ type Producer interface {
 
 // KafkaProducer provides a convenient wrapper around Sarama SyncProducer.
 type KafkaProducer struct {
-	brokers []string
-	sp      sarama.SyncProducer
+	sp sarama.SyncProducer
 }
 
 // NewKafkaProducer connects to the broker list and returns a producer instance.
@@ -29,7 +29,16 @@ func NewKafkaProducer(brokers []string) (*KafkaProducer, error) {
 		return nil, err
 	}
 
-	return &KafkaProducer{brokers: brokers, sp: sp}, nil
+	return &KafkaProducer{sp: sp}, nil
+}
+
+// NewKafkaProducerFromClient creates a producer sharing an existing Sarama client.
+func NewKafkaProducerFromClient(client sarama.Client) (*KafkaProducer, error) {
+	sp, err := sarama.NewSyncProducerFromClient(client)
+	if err != nil {
+		return nil, err
+	}
+	return &KafkaProducer{sp: sp}, nil
 }
 
 // Send publishes the given value to the topic. Key may be nil.
@@ -46,7 +55,11 @@ func (kp *KafkaProducer) Send(topic string, key, value []byte) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("producer: sent to %s partition=%d offset=%d", topic, partition, offset)
+	if os.Getenv("DEBUG_KAFKA_PRODUCER") == "1" {
+		log.Printf("producer: sent to %s partition=%d offset=%d", topic, partition, offset)
+	}
+	_ = partition
+	_ = offset
 	return nil
 }
 

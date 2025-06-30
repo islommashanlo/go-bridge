@@ -14,11 +14,9 @@ import (
 
 	"go-bridge/auth"
 	"go-bridge/consumer"
-	vehicleconsumer "go-bridge/consumer/vehicle"
 	"go-bridge/producer"
-	producerpkg "go-bridge/producer"
-	vehicleproducer "go-bridge/producer/vehicle"
 
+	"github.com/Shopify/sarama"
 	jwt "github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 )
@@ -73,11 +71,12 @@ func (h *Hub) run() {
 
 // Client is a middleman between the websocket connection and the hub.
 type Client struct {
-	hub             *Hub
-	conn            *websocket.Conn
-	send            chan []byte
-	userCode        string
-	vehicleProducer *vehicleproducer.TrackerProducer
+	hub      *Hub
+	conn     *websocket.Conn
+	send     chan []byte
+	userCode string
+	producer producer.Producer
+	topic    string
 }
 
 func (c *Client) readPump() {
@@ -96,8 +95,8 @@ func (c *Client) readPump() {
 			}
 			break
 		}
-		// Produce message to Kafka via domain helper
-		if err := c.vehicleProducer.Send(msg); err != nil {
+		// Produce message to Kafka
+		if err := c.producer.Send(c.topic, nil, msg); err != nil {
 			log.Printf("ws produce error: %v", err)
 		}
 	}
@@ -148,7 +147,7 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-func serveWs(hub *Hub, trackerProd *vehicleproducer.TrackerProducer, w http.ResponseWriter, r *http.Request) {
+func serveWs(hub *Hub, prod producer.Producer, topic string, w http.ResponseWriter, r *http.Request) {
 	// ---- JWT authentication ----
 	// Accept token either as `Authorization: Bearer <token>` header or `?token=` query param.
 	var tokenStr string
@@ -181,7 +180,7 @@ func serveWs(hub *Hub, trackerProd *vehicleproducer.TrackerProducer, w http.Resp
 		log.Println("Upgrade error:", err)
 		return
 	}
-	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256), userCode: userCode, vehicleProducer: trackerProd}
+	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256), userCode: userCode, producer: prod, topic: topic}
 	client.hub.register <- client
 
 	// Allow collection of memory referenced by the caller by doing all work in new goroutines.
@@ -218,34 +217,39 @@ func main() {
 		log.Printf("[topic:%s] consumed: %s", topic, string(msg))
 		hub.broadcast <- msg
 	}
-	msgConsumer := consumer.NewKafkaConsumer(brokers, groupID, []string{topic}, msgHandler)
+
+	// shared Sarama client
+	sarCfg := sarama.NewConfig()
+	sarCfg.Version = sarama.V2_8_0_0
+	sarCfg.Producer.Return.Successes = true
+	sarCfg.Consumer.Return.Errors = true
+
+	client, err := sarama.NewClient(brokers, sarCfg)
+	if err != nil {
+		log.Fatalf("unable to create Kafka client: %v", err)
+	}
+	defer client.Close()
 
 	// Kafka producer (for messages coming from websocket -> Kafka)
-	prod, err := producer.NewKafkaProducer(brokers)
+	prod, err := producer.NewKafkaProducerFromClient(client)
 	if err != nil {
-		log.Fatalf("unable to create producer: %v", err)
+		log.Fatalf("producer from client: %v", err)
 	}
 	defer prod.Close()
 
-	// domain-specific consumer located in subpackage consumer/vehicle
-	vehicleCreatedConsumer := vehicleconsumer.NewVehicleCreatedConsumer(
-		brokers,
-		groupID,
-		os.Getenv("KAFKA_TOPIC_NAMESPACE"),
-		func(b []byte) { hub.broadcast <- b },
-	)
-
-	var prodIface producerpkg.Producer = prod
-	trackerProd := vehicleproducer.NewTrackerProducer(prodIface, os.Getenv("KAFKA_TOPIC_NAMESPACE"))
+	msgConsumer := consumer.NewKafkaConsumerFromClient(client, groupID, []string{topic}, msgHandler)
 
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go msgConsumer.Start(&wg)
-	wg.Add(1)
-	go vehicleCreatedConsumer.Start(&wg)
 
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		serveWs(hub, trackerProd, w, r)
+		serveWs(hub, prod, topic, w, r)
+	})
+
+	http.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("ok"))
 	})
 
 	server := &http.Server{
@@ -271,7 +275,6 @@ func main() {
 
 	// Cancel consumer context
 	msgConsumer.Stop()
-	vehicleCreatedConsumer.Stop()
 
 	wg.Wait()
 	log.Println("Bridge stopped")

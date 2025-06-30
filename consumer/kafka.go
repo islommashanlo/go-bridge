@@ -22,6 +22,8 @@ type KafkaConsumer struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	client sarama.Client
 }
 
 // NewKafkaConsumer constructs a new KafkaConsumer instance.
@@ -34,6 +36,19 @@ func NewKafkaConsumer(brokers []string, group string, topics []string, handler M
 		handler: handler,
 		ctx:     ctx,
 		cancel:  cancel,
+	}
+}
+
+// NewKafkaConsumerFromClient allows reusing an existing Sarama client.
+func NewKafkaConsumerFromClient(client sarama.Client, group string, topics []string, handler MessageHandler) *KafkaConsumer {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &KafkaConsumer{
+		group:   group,
+		topics:  topics,
+		handler: handler,
+		ctx:     ctx,
+		cancel:  cancel,
+		client:  client,
 	}
 }
 
@@ -51,7 +66,11 @@ func (kc *KafkaConsumer) Start(wg *sync.WaitGroup) {
 	var consumerGroup sarama.ConsumerGroup
 	var err error
 	for {
-		consumerGroup, err = sarama.NewConsumerGroup(kc.brokers, kc.group, config)
+		if kc.client != nil {
+			consumerGroup, err = sarama.NewConsumerGroupFromClient(kc.group, kc.client)
+		} else {
+			consumerGroup, err = sarama.NewConsumerGroup(kc.brokers, kc.group, config)
+		}
 		if err != nil {
 			log.Printf("Kafka consumer: unable to connect to brokers (%v). Retrying in 5s…", err)
 			time.Sleep(5 * time.Second)

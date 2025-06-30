@@ -1,6 +1,6 @@
 module go-bridge
 
-go 1.24.4
+go 1.24.5
 
 require (
 	github.com/Shopify/sarama v1.38.1

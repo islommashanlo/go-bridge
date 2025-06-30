@@ -24,4 +24,11 @@
 *.log
 
 # Docker artifacts
-*.tar 
+*.tar
+
+# Podman artifacts
+podman-compose.override.yml
+
+# Production files
+prod.env
+*.env.prod 

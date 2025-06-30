@@ -7,10 +7,20 @@ on:
     branches: [ main, master ]
 
 jobs:
-  docker-tests:
+  podman-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
 
-      - name: Run tests in Docker Compose stack
-        run: docker compose -f docker-compose-test.yml up --build --exit-code-from tests tests 
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman podman-compose
+
+      - name: Start Podman socket
+        run: |
+          sudo systemctl start podman.socket
+          sudo systemctl enable podman.socket
+
+      - name: Run tests in Podman Compose stack
+        run: podman-compose -f podman-compose-test.yml up --build --exit-code-from tests tests 

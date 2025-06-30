@@ -27,9 +27,11 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+    volumes:
+      - kafka-data:/bitnami/kafka
 
   tests:
-    image: golang:1.24.4
+    image: golang:1.24.5
     depends_on:
       kafka-test:
         condition: service_healthy
@@ -42,6 +44,8 @@ services:
     command: >-
       bash -c '
         go install gotest.tools/gotestsum@latest && \
-        echo "Running go vet…" && go vet ./... && \
         echo "Running tests…" && \
         gotestsum --format standard-verbose -- -count=1 -tags=integration ./...'
+
+volumes:
+  kafka-data: 

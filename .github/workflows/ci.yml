@@ -7,7 +7,7 @@ on:
     branches: [ main, master ]
 
 jobs:
-  build:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
@@ -15,23 +15,35 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.24.4'
+          go-version: '1.24.5'
+          cache: true
 
-      - name: Tidy
+      - name: Tidy (no changes expected)
         run: |
           go mod tidy
           git diff --exit-code
 
-      - name: Vet
+      - name: go vet
         run: go vet ./...
 
-      - name: Build
-        run: go build ./...
+      - name: go vet (race detector)
+        run: go vet -race ./...
 
-      - name: Docker build (validation)
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: false
-          load: true
-          tags: bridge:ci 
+  podman-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Build with Podman
+        run: |
+          podman build -f Containerfile -t go-bridge:test .
+          podman build -f Dockerfile -t go-bridge:test-docker .
+
+      - name: Test Podman image
+        run: |
+          podman run --rm go-bridge:test --help || true 
