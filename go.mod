@@ -5,7 +5,7 @@ go 1.24.5
 require (
 	github.com/Shopify/sarama v1.38.1
 	github.com/golang-jwt/jwt/v5 v5.2.2
-	github.com/gorilla/websocket v1.5.0
+	github.com/gorilla/websocket v1.5.3
 )
 
 require (
