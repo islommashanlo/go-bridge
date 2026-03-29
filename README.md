@@ -1,4 +1,4 @@
-# Go Kafka->WebSocket Bridge
+## Go Kafka->WebSocket Bridge
 
 [![CI](https://github.com/your-org/go-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/your-org/go-bridge/actions/workflows/ci.yml)
 
