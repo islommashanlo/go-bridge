@@ -1,6 +1,6 @@
 module go-bridge
 
-go 1.24.5
+go 1.25.0
 
 require (
 	github.com/Shopify/sarama v1.38.1
@@ -25,6 +25,6 @@ require (
 	github.com/klauspost/compress v1.15.14 // indirect
 	github.com/pierrec/lz4/v4 v4.1.17 // indirect
 	github.com/rcrowley/go-metrics v0.0.0-20201227073835-cf1acfcdf475 // indirect
-	golang.org/x/crypto v0.45.0 // indirect
-	golang.org/x/net v0.47.0 // indirect
+	golang.org/x/crypto v0.51.0 // indirect
+	golang.org/x/net v0.55.0 // indirect
 )
